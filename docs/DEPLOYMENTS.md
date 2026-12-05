@@ -2,7 +2,7 @@
 
 | Service | URL | Host |
 |---|---|---|
-| Coordinator API | https://api.ayni-ai.com | Fly.io `ayni-coordinator` + Fly Postgres (current) → **GCP Cloud Run `ayni-coordinator` + Cloud SQL `ayni-pg`, project `ayni1-507216`** (built, awaiting org-policy exception + DNS cutover; see `infra/gcp/README.md`) |
+| Coordinator API | https://api.ayni-ai.com | **GCP e2-micro VM `ayni-vm` (us-east1-c) + Postgres 17 in Docker on the VM, project `ayni1-507216`**, behind Cloudflare proxy (since 2026-12-05; see `infra/gcp/README.md`). Previously Cloud Run + Cloud SQL, before that Fly.io. |
 | Model registry | https://models.ayni-ai.com | Cloudflare R2 bucket `models` |
 | Marketing site | https://ayni-ai.com | Cloudflare Pages (root dir `site`) |
 | Signed-in app | https://app.ayni-ai.com | Cloudflare Pages `ayni-app` (root dir `webapp`) |
@@ -55,7 +55,7 @@ Cloudflare Pages project **`ayni-console`**, connected to the GitHub repo:
 - First visit: **Settings** → paste the admin token (`.env.local` → `SC_ADMIN_TOKEN`) and a
   consumer key; both are kept in that browser's `localStorage` only
 
-## Coordinator — M2
+## Coordinator — M2 (historical: Fly.io setup, replaced; current setup in `infra/gcp/README.md`)
 
 | | |
 |---|---|

@@ -3,6 +3,13 @@
 #   infra/gcp/deploy.sh [image-tag]        # default: current git short sha (must exist in Artifact Registry)
 # Secrets come from Secret Manager (never env files); the manifest signer is Cloud KMS.
 set -euo pipefail
+# Since 2026-12-05 production runs on the e2-micro VM (infra/gcp/vm/deploy-vm.sh) and this
+# Cloud Run service is kept only as a rollback target with ingress=internal. Deploying here
+# would re-open it with --ingress=all and run a second coordinator against Stripe.
+if [ "${SC_DEPLOY_TARGET:-}" != "cloudrun" ]; then
+  echo "Production is on the VM: use infra/gcp/vm/deploy-vm.sh (set SC_DEPLOY_TARGET=cloudrun to roll back to Cloud Run)." >&2
+  exit 1
+fi
 cd "$(dirname "$0")/../.."
 P="${GCP_PROJECT:-ayni1-507216}"; R="${GCP_REGION:-us-east1}"; SVC="${GCP_SERVICE:-ayni-coordinator}"
 TAG="${1:-$(git rev-parse --short HEAD)}"

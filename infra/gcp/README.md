@@ -1,9 +1,53 @@
 # Ayni on Google Cloud — production runbook
 
-Project **`ayni1-507216`**, region **`us-east1`**. Replaces the Fly.io deployment of
-the coordinator (`api.ayni-ai.com`). Web surfaces stay on Cloudflare Pages.
+Project **`ayni1-507216`**, region **`us-east1`**. Runs the coordinator (`api.ayni-ai.com`).
+Web surfaces stay on Cloudflare Pages.
 
-## Topology
+## Topology (since 2026-12-05: one always-free e2-micro VM)
+The coordinator moved off Cloud Run to cut the bill from about $86/month to about $4/month.
+A provider keeps `/ws/provider` open 24/7, so Cloud Run billed nonstop (min 1 instance,
+about $44) and needed a load balancer (about $18) and Cloud Armor (about $13) in front.
+
+| Piece | Resource | Notes |
+|---|---|---|
+| API host | Compute Engine `ayni-vm`, e2-micro, `us-east1-c`, Debian 12, 30 GB pd-standard, 1 GB swap | Google Cloud free tier (one e2-micro in us-east1/us-west1/us-central1) |
+| Public IP | static `ayni-vm-ip` 35.227.24.150 | the main paid item, $0.005/h (about $3.65/month) |
+| Edge | Cloudflare proxied `api.ayni-ai.com` → VM, SSL mode Full; Caddy on the VM (`vm/Caddyfile`) with a self-signed origin cert | firewall `ayni-vm-web-cloudflare` admits 80/443 from Cloudflare ranges only; replaces the LB + Cloud Armor |
+| App | Docker container `ayni-coordinator` (`--restart always`, `--memory 450m`) on `127.0.0.1:8080` | same image as Cloud Run; env file `/etc/ayni/app.env` (root-only), rendered from Secret Manager |
+| DB | Docker container `ayni-pg` (`postgres:17`), data in `/var/lib/ayni-pg` | user `ayni`, db `ayni_coordinator`; `SC_DATABASE_URL` → `ayni-pg:5432` on the `ayni` docker network |
+| Backups | `vm/ayni-backup` nightly at 07:15 UTC → `gs://ayni1-507216-db-backups` (14-day lifecycle) | no disk snapshots: they are not in the free tier |
+| Secrets / signing / images / identity | unchanged: Secret Manager, KMS `ayni/manifest-signer`, Artifact Registry, SA `ayni-coordinator@…` | the VM runs as the SA; it also holds `artifactregistry.reader` on the `ayni` repo and `storage.objectAdmin` on the backup bucket |
+
+## Deploy (VM)
+```bash
+gcloud builds submit --config infra/gcp/cloudbuild.yaml --substitutions=_TAG=$(git rev-parse --short HEAD) .
+infra/gcp/vm/deploy-vm.sh          # pulls that tag on ayni-vm and restarts the container
+```
+Changing a secret: add the version in Secret Manager, then update the same line in
+`/etc/ayni/app.env` on the VM and rerun `deploy-vm.sh`.
+
+## Restore the database
+```bash
+gcloud storage ls gs://ayni1-507216-db-backups/
+gcloud compute ssh ayni-vm --zone us-east1-c --command 'sudo gcloud storage cp gs://ayni1-507216-db-backups/<file>.dump /tmp/r.dump && sudo docker exec -i ayni-pg pg_restore -U ayni -d ayni_coordinator --clean --if-exists --no-owner < /tmp/r.dump'
+```
+Moving back to Cloud SQL later: create an instance, `pg_restore` the latest dump into it,
+and point `SC_DATABASE_URL` at it.
+
+## Rollback to Cloud Run
+While the old stack still exists (Cloud Run `ayni-coordinator` with ingress `internal`,
+LB `ayni-api-map` on `ayni-api-ip` 34.160.126.149, Cloud SQL `ayni-pg`):
+1. Copy the VM database back into Cloud SQL (`pg_dump` on the VM, `pg_restore` to `10.114.0.3`).
+2. `gcloud run services update ayni-coordinator --region us-east1 --ingress all`
+3. Cloudflare: `api` A record → 34.160.126.149, DNS only.
+4. Stop the VM container: `sudo docker stop ayni-coordinator`.
+
+---
+
+# Previous setup: Cloud Run (Sep to Dec 2026, kept for rollback)
+
+## Topology (Cloud Run)
+
 | Piece | Resource | Notes |
 |---|---|---|
 | API | Cloud Run `ayni-coordinator` | min 1 instance (provider WebSockets), session affinity, 3600 s timeout, `--no-cpu-throttling` |
@@ -14,7 +58,8 @@ the coordinator (`api.ayni-ai.com`). Web surfaces stay on Cloudflare Pages.
 | Identity | SA `ayni-coordinator@…` | roles: cloudsql.client, secretmanager.secretAccessor, cloudkms.signerVerifier/viewer, logging.logWriter, monitoring.metricWriter |
 | Edge | Cloud Armor policy + global HTTPS LB (serverless NEG) | WAF preconfigured rules + per-IP rate limit in front of Cloud Run |
 
-## Deploy
+## Deploy (Cloud Run, rollback only)
+`deploy.sh` refuses to run unless `SC_DEPLOY_TARGET=cloudrun` is set.
 ```bash
 gcloud builds submit --config infra/gcp/cloudbuild.yaml --substitutions=_TAG=$(git rev-parse --short HEAD) .
 infra/gcp/deploy.sh            # deploys the image tagged with the current git sha
