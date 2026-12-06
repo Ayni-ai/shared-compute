@@ -37,8 +37,9 @@ and point `SC_DATABASE_URL` at it.
 ## Rollback to Cloud Run
 On 2026-12-06 the load balancer, Cloud Armor policy, certificates and the LB static IP
 (34.160.126.149) were deleted, and Cloud Run `ayni-coordinator` was scaled to min 0 with
-ingress `internal`. Rolling back now means:
-1. Copy the VM database into a Postgres instance Cloud Run can reach (Cloud SQL `ayni-pg` while it still exists).
+ingress `internal`. Cloud SQL `ayni-pg` was deleted the same day; its last dump is
+`gs://ayni1-507216-db-backups/cloudsql-before-delete-2026-12-06.dump`. Rolling back now means:
+1. Create a Postgres instance Cloud Run can reach (for example a new Cloud SQL instance) and `pg_restore` the latest VM dump into it.
 2. `gcloud run services update ayni-coordinator --region us-east1 --ingress all --min-instances 1`
 3. Cloudflare: point `api` at Cloud Run, either through a new HTTPS load balancer with a new IP or a Cloud Run domain mapping.
 4. Stop the VM container: `sudo docker stop ayni-coordinator`.
@@ -52,7 +53,7 @@ ingress `internal`. Rolling back now means:
 | Piece | Resource | Notes |
 |---|---|---|
 | API | Cloud Run `ayni-coordinator` | min 1 instance (provider WebSockets), session affinity, 3600 s timeout, `--no-cpu-throttling` |
-| DB | Cloud SQL PG17 `ayni-pg` | **private IP only**, PITR + 7 daily backups, deletion protection, IAM auth flag on |
+| DB | Cloud SQL PG17 `ayni-pg` (deleted 2026-12-06) | **private IP only**, PITR + 7 daily backups, deletion protection, IAM auth flag on |
 | Secrets | Secret Manager | one secret per `SC_*` value; the service account holds only `secretAccessor` |
 | Signing key | Cloud KMS `ayni/manifest-signer` (EC_SIGN_ED25519) | private key never leaves KMS; SA holds `signerVerifier` |
 | Images | Artifact Registry `us-east1-docker.pkg.dev/ayni1-507216/ayni/coordinator` | built by Cloud Build from `infra/gcp/cloudbuild.yaml` |
