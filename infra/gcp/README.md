@@ -35,11 +35,12 @@ Moving back to Cloud SQL later: create an instance, `pg_restore` the latest dump
 and point `SC_DATABASE_URL` at it.
 
 ## Rollback to Cloud Run
-While the old stack still exists (Cloud Run `ayni-coordinator` with ingress `internal`,
-LB `ayni-api-map` on `ayni-api-ip` 34.160.126.149, Cloud SQL `ayni-pg`):
-1. Copy the VM database back into Cloud SQL (`pg_dump` on the VM, `pg_restore` to `10.114.0.3`).
-2. `gcloud run services update ayni-coordinator --region us-east1 --ingress all`
-3. Cloudflare: `api` A record → 34.160.126.149, DNS only.
+On 2026-12-06 the load balancer, Cloud Armor policy, certificates and the LB static IP
+(34.160.126.149) were deleted, and Cloud Run `ayni-coordinator` was scaled to min 0 with
+ingress `internal`. Rolling back now means:
+1. Copy the VM database into a Postgres instance Cloud Run can reach (Cloud SQL `ayni-pg` while it still exists).
+2. `gcloud run services update ayni-coordinator --region us-east1 --ingress all --min-instances 1`
+3. Cloudflare: point `api` at Cloud Run, either through a new HTTPS load balancer with a new IP or a Cloud Run domain mapping.
 4. Stop the VM container: `sudo docker stop ayni-coordinator`.
 
 ---
