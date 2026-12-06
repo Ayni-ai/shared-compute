@@ -1,0 +1,9 @@
+#!/bin/bash
+# /usr/local/bin/ayni-backup on ayni-vm. Run nightly by /etc/cron.d/ayni-backup:
+#   15 7 * * * root /usr/local/bin/ayni-backup >> /var/log/ayni-backup.log 2>&1
+# The bucket deletes objects after 14 days (lifecycle rule).
+set -euo pipefail
+F=ayni-$(date -u +%Y-%m-%dT%H%M).dump
+docker exec ayni-pg pg_dump -U ayni -Fc ayni_coordinator > /var/backups/ayni/latest.dump
+gcloud storage cp -q /var/backups/ayni/latest.dump gs://ayni1-507216-db-backups/$F
+echo "backup ok $F"

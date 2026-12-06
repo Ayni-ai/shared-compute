@@ -34,7 +34,7 @@ See `docs/DEVELOPMENT.md`.
 ## Accounts / deploys
 
 Claude does not create accounts or enter credentials/payment info. The human operator does
-that, guided step by step. Deploy targets: Fly.io (coordinator), Cloudflare R2 (models),
+that, guided step by step. Deploy targets: GCP e2-micro VM `ayni-vm` (coordinator, `infra/gcp/vm/deploy-vm.sh`), Cloudflare R2 (models),
 Cloudflare Pages or Vercel (console), Google Play (Android).
 
 ## Conventions

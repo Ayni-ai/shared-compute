@@ -1,0 +1,9 @@
+# /etc/caddy/Caddyfile on ayni-vm.
+# Cloudflare (proxied, SSL mode "Full") terminates the public TLS; Caddy serves a
+# self-signed origin cert. The VM firewall only admits Cloudflare's IP ranges on 80/443.
+api.ayni-ai.com, api-new.ayni-ai.com {
+	tls internal {
+		on_demand
+	}
+	reverse_proxy 127.0.0.1:8080
+}
